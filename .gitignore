@@ -1,0 +1,26 @@
+# Local reference repositories and build cache
+/.reference/
+/.cache/
+
+# CLI binaries and build output
+/bluemarshal
+/bluemarshal.exe
+/bin/
+/dist/
+*.exe
+*.exe~
+*.test
+*.test.exe
+
+# Coverage and profiling artifacts
+/coverage/
+coverage.out
+coverage.html
+*.prof
+*.pprof
+
+# Local IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

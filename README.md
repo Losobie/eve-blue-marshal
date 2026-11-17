@@ -1,0 +1,119 @@
+# eve-blue-marshal
+
+A standalone, dependency-free Go library for reading and writing EVE Online's
+blue.Marshal settings data. Package name: `bluemarshal`.
+
+Extracted from [eves](https://github.com/Losobie/eves/tree/main/internal/bluemarshal).
+The writer follows [Carbon's Marshal.cpp](https://github.com/carbonengine/blue/blob/main/src/Marshal.cpp)
+and was compared against [blue-marshal-rs](https://github.com/TrueBrain/blue-marshal-rs),
+the library used by [EVE Wrench](https://github.com/eve-wrench/eve-wrench-app).
+Upstream MIT notices are retained in LICENSE.
+
+```go
+import (
+    "os"
+    bluemarshal "eve-blue-marshal"
+)
+
+func renameFormation(input, output string, id int64, name string) error {
+    data, err := os.ReadFile(input)
+    if err != nil { return err }
+    root, err := bluemarshal.Decode(data)
+    if err != nil { return err }
+    if ui, ok := root.Field("ui"); ok {
+        if settings, ok := ui.Field("probescanning.customFormations"); ok {
+            // Settings entries are (FILETIME timestamp, value) tuples.
+            if settings.Kind == bluemarshal.TY_TUPLE && len(settings.Items) == 2 {
+                for _, pair := range settings.Items[1].Pairs {
+                    if key, ok := pair.Key.Integer(); ok && key == id {
+                        if pair.Value.Kind == bluemarshal.TY_TUPLE && len(pair.Value.Items) > 0 {
+                            pair.Value.Items[0] = &bluemarshal.Value{
+                                Kind: bluemarshal.TY_UTF8, Text: name,
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    encoded, err := bluemarshal.Encode(root)
+    if err != nil { return err }
+    return os.WriteFile(output, encoded, 0600)
+}
+```
+
+Use the module path in go.mod when importing a local checkout. The current
+module path is `eve-blue-marshal`; change it to the eventual repository URL
+before publishing.
+
+`Encode(root)` writes version 1 with an Adler-32 checksum.
+`Encode(root, EncodeOptions{Version: 0, Checksum: true})` selects version 0.
+An explicitly supplied options struct uses its literal fields (including a
+false Checksum). The decoder accepts both versions. Shared pointer identity is
+preserved by the writer using reference slots and, for version 0, a trailing map.
+Output is semantically equivalent, not necessarily byte-identical to input.
+
+Values retain tuples versus lists, byte strings versus Unicode, ordered dictionary
+pairs, arbitrary-size signed Python longs (decimal Text), integers, floats,
+booleans, None, globals, instances, callbacks, and reduce/newobj records. Dictionary
+wire order is value then key; reduce/newobj dictionary iterators use key then value.
+Object records are data only: decoding never imports classes or executes callbacks.
+Construct values using the normalized kinds returned by Decode, rather than compact
+wire-only tags such as TY_INT8 or TY_TUPLE1. TY_BUFFER represents Python byte strings;
+TY_UTF8 represents Unicode. Preserve these distinctions when editing settings.
+
+`ToJSON` exports typed inspection JSON; `ToPlainJSON` provides a lossy view.
+Neither is a JSON import/edit API. Edit the Value tree directly so that unrelated
+settings, numeric key types, and byte-string distinctions survive.
+
+## Coverage and verification
+
+The ordinary settings types above have read/write support. **This is not yet a
+complete implementation of every blue.Marshal type.** Database rows, nested
+marshal streams, embedded pickle/pickler payloads, complex numbers, and cyclic
+references are unsupported and return errors. Do not use a lossy JSON conversion
+to bypass these errors. Full arbitrary-file support requires implementing those
+specialized formats and obtaining independent fixtures for them.
+
+Limits: 64 MiB input/output, 256 nesting levels, and one million visited objects.
+Invalid UTF-8/UTF-16, unresolved references, malformed lengths, checksum failures,
+and trailing data are rejected. The encoder rejects nil children and cycles.
+
+Run `go test ./...` and `go vet ./...`. Tests cover independent WASM-generated
+synthetic settings fixtures, both stream versions, checksums, shared identity,
+Unicode, integer boundaries, arbitrary-size longs, and exact protocol byte vectors.
+The fixture generator in testdata records its upstream oracle and version.
+The tests do not launch EVE; live-client acceptance remains to be verified.
+Write an edited copy while EVE is closed and retain the original settings file
+when performing that integration check.
+
+## Standalone CLI
+
+Build or install the command from this checkout:
+
+```sh
+go build -o bluemarshal.exe ./cmd/bluemarshal
+go install ./cmd/bluemarshal
+```
+
+On Linux/macOS, choose `-o bluemarshal` instead. The library remains independently
+importable; the command lives under cmd/bluemarshal.
+
+```sh
+bluemarshal validate core_char_123.dat
+bluemarshal inspect core_char_123.dat
+bluemarshal inspect -plain -output settings.json core_char_123.dat
+bluemarshal rewrite -output rewritten.dat core_char_123.dat
+bluemarshal rewrite -version 0 -checksum=false -output rewritten-v0.dat core_char_123.dat
+```
+
+Flags must precede the input path. Use `-` as the input path for stdin or as the
+output path for stdout. Inspection defaults to stdout; binary rewriting requires
+an explicit output. Named output files are created exclusively and never replace
+existing files, including the input. Errors go to stderr and exit with status 1.
+`bluemarshal help` lists all commands.
+
+`rewrite` normalizes a binary file using the library encoder. It does not edit
+settings or import JSON. JSON inspection retains the existing library's typed
+and plain export conventions; plain JSON is lossy. The CLI has the same format
+coverage and limits as the library.
