@@ -1,0 +1,93 @@
+name: Release CLI
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release-main
+  queue: max
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test and vet
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: Build standalone CLI archives
+        shell: bash
+        run: |
+          mkdir -p dist
+          for os in windows linux darwin; do
+            for arch in amd64 arm64; do
+              base="dist/bluemarshal-${os}-${arch}"
+              binary=bluemarshal
+              if [[ $os == windows ]]; then binary+=.exe; fi
+              GOOS="$os" GOARCH="$arch" go build -trimpath -o "$binary" ./cmd/bluemarshal
+              if [[ $os == windows ]]; then
+                zip -q "$base.zip" "$binary" LICENSE README.md
+              else
+                tar -czf "$base.tar.gz" "$binary" LICENSE README.md
+              fi
+            done
+          done
+          cd dist
+          sha256sum *.zip *.tar.gz > SHA256SUMS
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Full history gives each successive main commit a larger patch number.
+          count=$(git rev-list --count "$GITHUB_SHA")
+          tag="v0.1.$count"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ $(git rev-parse "$tag^{commit}") != "$GITHUB_SHA" ]]; then
+              echo "::error::$tag already points to a different commit"
+              exit 1
+            fi
+          fi
+
+          # Don't let a rerun publish an older build above a newer one.
+          newest=$(git tag --list 'v0.1.*' --sort=version:refname | tail -n 1)
+          if [[ $newest =~ ^v0\.1\.([0-9]+)$ ]] && (( BASH_REMATCH[1] > count )); then
+            echo "Skipping $tag because $newest already exists"
+            exit 0
+          fi
+
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ $draft == true ]]; then
+              # Recover an interrupted upload without replacing published assets.
+              target=$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)
+              if [[ $target != "$GITHUB_SHA" ]]; then
+                echo "::error::Draft $tag targets another revision"
+                exit 1
+              fi
+              gh release upload "$tag" dist/* --clobber
+              gh release edit "$tag" --draft=false --latest
+            else
+              echo "$tag is already published"
+            fi
+          else
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" \
+              --title "bluemarshal $tag" --generate-notes --latest
+          fi

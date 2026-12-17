@@ -90,6 +90,15 @@ when performing that integration check.
 
 ## Standalone CLI
 
+Download the [latest CLI release](https://github.com/Losobie/eve-blue-marshal/releases/latest)
+for Windows, Linux, or macOS (`darwin`). Choose `amd64` for Intel/AMD x64 or
+`arm64` for ARM64, including Apple silicon. Extract the archive to run
+`bluemarshal help`. Each release includes `SHA256SUMS` for the archives.
+
+Each push to `main` runs tests and vet, then releases the CLI from the pushed
+tip as `v0.1.N`. The patch number counts all commits reachable from that tip,
+so versions can skip numbers when a push includes multiple commits.
+
 Build or install the command from this checkout:
 
 ```sh
