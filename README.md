@@ -3,8 +3,7 @@
 A standalone, dependency-free Go library for reading and writing EVE Online's
 blue.Marshal settings data. Package name: `bluemarshal`.
 
-Extracted from [eves](https://github.com/Losobie/eves/tree/main/internal/bluemarshal).
-The writer follows [Carbon's Marshal.cpp](https://github.com/carbonengine/blue/blob/main/src/Marshal.cpp)
+This project follows [Carbon's Marshal.cpp](https://github.com/carbonengine/blue/blob/main/src/Marshal.cpp)
 and was compared against [blue-marshal-rs](https://github.com/TrueBrain/blue-marshal-rs),
 the library used by [EVE Wrench](https://github.com/eve-wrench/eve-wrench-app).
 Upstream MIT notices are retained in LICENSE.
@@ -113,7 +112,8 @@ bluemarshal rewrite -version 0 -checksum=false -output rewritten-v0.dat core_cha
 ```
 
 Flags must precede the input path. Use `-` as the input path for stdin or as the
-output path for stdout. Inspection defaults to stdout; binary rewriting requires
+output path for stdout. `-o` is an alias for `-output`.
+Inspection defaults to stdout; binary rewriting requires
 an explicit output. Named output files are created exclusively and never replace
 existing files, including the input. Errors go to stderr and exit with status 1.
 `bluemarshal help` lists all commands.

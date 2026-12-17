@@ -16,14 +16,14 @@ func TestConversionOptions(t *testing.T) {
 	for _, d := range []string{"-d", "-decode", "--decode"} {
 		for _, enc := range []string{"-e", "-encode", "--encode"} {
 			var j, out bytes.Buffer
-			if e := run([]string{d, "-"}, bytes.NewReader(data), &j, &bytes.Buffer{}); e != nil {
+			if e := run([]string{d, "-o", "-", "-"}, bytes.NewReader(data), &j, &bytes.Buffer{}); e != nil {
 				t.Fatal(e)
 			}
 			edited := bytes.ReplaceAll(j.Bytes(), []byte("Drifter:"), []byte("Edited:"))
 			if bytes.Equal(edited, j.Bytes()) {
 				t.Fatal("no formation to edit")
 			}
-			if e := run([]string{enc, "-output", "-", "-"}, bytes.NewReader(edited), &out, &bytes.Buffer{}); e != nil {
+			if e := run([]string{enc, "-o", "-", "-"}, bytes.NewReader(edited), &out, &bytes.Buffer{}); e != nil {
 				t.Fatal(e)
 			}
 			root, e := bm.Decode(out.Bytes())

@@ -19,6 +19,7 @@ const usage = `Usage:
   bluemarshal rewrite [-version 0|1] [-checksum=true|false] -output FILE INPUT
 
 INPUT and output FILE may be - for stdin/stdout. Flags precede INPUT.
+-o is an alias for -output.
 -d/-decode exports typed JSON; -plain exports lossy inspection JSON.
 -e/-encode imports typed JSON and writes DAT. Plain JSON cannot be imported.
 rewrite decodes and re-encodes binary data; it does not import JSON.
@@ -61,6 +62,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	{
 		fs.BoolVar(&plain, "plain", false, "export lossy plain JSON")
 		fs.StringVar(&output, "output", "", "output path")
+		fs.StringVar(&output, "o", "", "output path (alias for -output)")
 	}
 	{
 		fs.IntVar(&version, "version", 1, "wire version (0 or 1)")
