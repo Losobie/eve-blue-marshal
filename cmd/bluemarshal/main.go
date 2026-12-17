@@ -1,4 +1,4 @@
-// Command bluemarshal inspects, validates, and rewrites EVE settings files.
+// Command bluemarshal decodes, encodes, validates, and rewrites EVE settings files.
 package main
 
 import (
@@ -13,12 +13,14 @@ import (
 )
 
 const usage = `Usage:
-  bluemarshal inspect [-plain] [-output FILE] INPUT
+  bluemarshal -d|-decode [-plain] [-output FILE] INPUT
+  bluemarshal -e|-encode [-version 0|1] [-checksum=true|false] -output FILE INPUT
   bluemarshal validate INPUT
   bluemarshal rewrite [-version 0|1] [-checksum=true|false] -output FILE INPUT
 
 INPUT and output FILE may be - for stdin/stdout. Flags precede INPUT.
-inspect exports typed JSON by default; -plain exports lossy inspection JSON.
+-d/-decode exports typed JSON; -plain exports lossy inspection JSON.
+-e/-encode imports typed JSON and writes DAT. Plain JSON cannot be imported.
 rewrite decodes and re-encodes binary data; it does not import JSON.
 Output files must not already exist. Rewrite defaults to version 1 with checksum.
 `
@@ -39,37 +41,60 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		fmt.Fprint(stdout, usage)
 		return nil
 	}
-	command := args[0]
-	if command != "inspect" && command != "validate" && command != "rewrite" {
-		return fmt.Errorf("unknown command %q (use help)", command)
+	command := ""
+	parseArgs := args
+	if args[0] == "validate" || args[0] == "rewrite" {
+		command = args[0]
+		parseArgs = args[1:]
 	}
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage) }
-	var plain bool
+	var plain, decode, encode bool
 	var output string
 	version := 1
 	checksum := true
-	if command == "inspect" {
+	fs.BoolVar(&decode, "d", false, "decode DAT to JSON")
+	fs.BoolVar(&decode, "decode", false, "decode DAT to JSON")
+	fs.BoolVar(&encode, "e", false, "encode typed JSON to DAT")
+	fs.BoolVar(&encode, "encode", false, "encode typed JSON to DAT")
+	{
 		fs.BoolVar(&plain, "plain", false, "export lossy plain JSON")
-		fs.StringVar(&output, "output", "-", "output JSON path")
+		fs.StringVar(&output, "output", "", "output path")
 	}
-	if command == "rewrite" {
+	{
 		fs.IntVar(&version, "version", 1, "wire version (0 or 1)")
 		fs.BoolVar(&checksum, "checksum", true, "include Adler-32 checksum")
-		fs.StringVar(&output, "output", "", "output binary path (required)")
 	}
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(parseArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
 		return err
 	}
+	if decode && encode || command != "" && (decode || encode) {
+		return errors.New("select exactly one operation")
+	}
+	if decode {
+		command = "decode"
+	}
+	if encode {
+		command = "encode"
+	}
+	if command == "" {
+		return errors.New("select -d/-decode or -e/-encode (use help)")
+	}
+	if plain && command != "decode" {
+		return errors.New("-plain requires -decode")
+	}
+	if command == "decode" && output == "" {
+		output = "-"
+	}
 	if fs.NArg() != 1 {
 		return errors.New("exactly one input path is required (use help)")
 	}
-	if command == "rewrite" && output == "" {
-		return errors.New("rewrite requires -output")
+	if (command == "rewrite" || command == "encode") && output == "" {
+		return errors.New("binary output requires -output")
 	}
 	if version < 0 || version > 1 {
 		return errors.New("version must be 0 or 1")
@@ -83,11 +108,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		defer f.Close()
 		input = f
 	}
-	data, err := io.ReadAll(io.LimitReader(input, bm.MaxFileSize+1))
+	limit := int64(bm.MaxFileSize)
+	if command == "encode" {
+		limit = 256 << 20
+	}
+	data, err := io.ReadAll(io.LimitReader(input, limit+1))
 	if err != nil {
 		return err
 	}
-	root, err := bm.Decode(data)
+	var root *bm.Value
+	if command == "encode" {
+		root, err = bm.FromJSON(data)
+	} else {
+		root, err = bm.Decode(data)
+	}
 	if err != nil {
 		return err
 	}
@@ -96,7 +130,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	var out []byte
-	if command == "rewrite" {
+	if command == "rewrite" || command == "encode" {
 		out, err = bm.Encode(root, bm.EncodeOptions{Version: byte(version), Checksum: checksum})
 	} else {
 		var value any

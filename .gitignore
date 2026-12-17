@@ -1,6 +1,7 @@
 # Local reference repositories and build cache
 /.reference/
 /.cache/
+/buildcache/
 
 # CLI binaries and build output
 /bluemarshal

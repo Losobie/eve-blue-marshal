@@ -63,8 +63,10 @@ wire-only tags such as TY_INT8 or TY_TUPLE1. TY_BUFFER represents Python byte st
 TY_UTF8 represents Unicode. Preserve these distinctions when editing settings.
 
 `ToJSON` exports typed inspection JSON; `ToPlainJSON` provides a lossy view.
-Neither is a JSON import/edit API. Edit the Value tree directly so that unrelated
-settings, numeric key types, and byte-string distinctions survive.
+`FromJSON` imports typed JSON from `ToJSON`; plain JSON cannot be imported.
+Large integers are parsed without a float64 intermediary. Typed JSON expands
+shared references and does not preserve dictionary order. Edit the Value tree
+directly when reference identity matters.
 
 ## Coverage and verification
 
@@ -101,8 +103,11 @@ importable; the command lives under cmd/bluemarshal.
 
 ```sh
 bluemarshal validate core_char_123.dat
-bluemarshal inspect core_char_123.dat
-bluemarshal inspect -plain -output settings.json core_char_123.dat
+bluemarshal -d core_char_123.dat
+bluemarshal -decode -output settings.json core_char_123.dat
+bluemarshal -e -output modified.dat settings.json
+bluemarshal -encode -output modified-v0.dat -version 0 settings.json
+bluemarshal -decode -plain -output inspection.json core_char_123.dat
 bluemarshal rewrite -output rewritten.dat core_char_123.dat
 bluemarshal rewrite -version 0 -checksum=false -output rewritten-v0.dat core_char_123.dat
 ```
@@ -113,7 +118,15 @@ an explicit output. Named output files are created exclusively and never replace
 existing files, including the input. Errors go to stderr and exit with status 1.
 `bluemarshal help` lists all commands.
 
-`rewrite` normalizes a binary file using the library encoder. It does not edit
-settings or import JSON. JSON inspection retains the existing library's typed
-and plain export conventions; plain JSON is lossy. The CLI has the same format
-coverage and limits as the library.
+`-d` and `-decode` select DAT-to-JSON conversion (replacing the old `inspect`
+subcommand). `-e` and `-encode` select typed JSON-to-DAT conversion. Both single
+and double dashes work. Select exactly one operation. Decode, edit the typed
+JSON while retaining its prefixes and wrappers, then encode to a new DAT file.
+Encoding requires an explicit output path and defaults to version 1 with a
+checksum; `-version` and `-checksum` also configure encoding.
+
+`rewrite` normalizes an existing binary file using the library encoder. Plain
+JSON is lossy and cannot be imported. The CLI has the same format coverage as
+the library. JSON import is limited to 256 MiB, 256 levels and one million JSON
+values; binary input/output remains limited to 64 MiB. Duplicate JSON keys,
+invalid type markers and malformed wrappers are rejected.

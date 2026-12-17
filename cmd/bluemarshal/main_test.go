@@ -15,7 +15,7 @@ func TestCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"validate", "-"}, {"inspect", "-"}, {"inspect", "-plain", "-"}, {"rewrite", "-version", "0", "-output", "-", "-"}} {
+	for _, args := range [][]string{{"validate", "-"}, {"-decode", "-"}, {"-decode", "-plain", "-"}, {"rewrite", "-version", "0", "-output", "-", "-"}} {
 		var out, stderr bytes.Buffer
 		if err := run(args, bytes.NewReader(data), &out, &stderr); err != nil {
 			t.Fatal(err)
@@ -25,7 +25,7 @@ func TestCommands(t *testing.T) {
 			if out.String() != "valid\n" {
 				t.Fatal(out.String())
 			}
-		case "inspect":
+		case "-decode":
 			if !strings.Contains(out.String(), "Drifter:") {
 				t.Fatal("formation missing")
 			}
